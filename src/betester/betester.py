@@ -1,22 +1,32 @@
-# vim: ts=4:sw=4
-from errbot import botcmd, BotPlugin
-from errbot.backends.base import Person, Room, RoomOccupant
+from collections.abc import Iterator
+from typing import Any
+
+from errbot import BotPlugin, botcmd
+from errbot.backends.base import Message, Person, Room, RoomOccupant
 
 
 class BackendTester(BotPlugin):
-    """Those are commands to test a backend."""
+    """Commands to test an Errbot backend."""
+
+    def _check_pickling(self, key: str, identifier: Any) -> Iterator[str]:
+        """Verify that an identifier survives being stored and retrieved from plugin storage."""
+        try:
+            self[key] = identifier
+            if identifier != self[key]:
+                yield f"FAILED {key} is different from its pickled version"
+        except Exception as exc:
+            yield f"FAILED storing {key} resulted in an exception {exc}"
 
     @botcmd
-    def private(self, mess, args):
-        """Send this command from a private channel.
-        """
+    def private(self, mess: Message, args: str) -> Iterator[str]:
+        """Send this command from a private channel."""
         if not isinstance(mess.frm, Person):
             yield "FAILED mess.frm is not a Person"
 
         if not isinstance(mess.to, Person):
             yield "FAILED mess.to is not a Person"
 
-        if mess.to != self._bot.bot_identifier:
+        if mess.to != self.bot_identifier:
             yield "FAILED mess.to should implement equal correctly and resolve to the bot"
 
         if mess.to != self.build_identifier(str(mess.to)):
@@ -24,35 +34,22 @@ class BackendTester(BotPlugin):
 
         if mess.frm != self.build_identifier(str(mess.frm)):
             yield "FAILED self.build_identifier(str(mess.frm)) should be mess.frm"
-        
-        # Test if identifiers resist being pickled.
-        try:
-            self['mess.frm'] = mess.frm
-            if mess.frm != self['mess.frm']:
-                yield "FAILED mess.frm is different from its pickled version"
-        except Exception as e:
-            yield "FAILED storing mess.frm resulted in an exception %s" % e
 
-        try:
-            self['mess.to'] = mess.to
-            if mess.to != self['mess.to']:
-                yield "FAILED mess.to is different from its pickled version"
-        except Exception as e:
-            yield "FAILED storing mess.to resulted in an exception %s" % e
+        yield from self._check_pickling("mess.frm", mess.frm)
+        yield from self._check_pickling("mess.to", mess.to)
 
         yield "End of test"
 
     @botcmd
-    def public(self, mess, args):
-        """Send this command from a public channel.
-        """
+    def public(self, mess: Message, args: str) -> Iterator[str]:
+        """Send this command from a public channel."""
         if not isinstance(mess.frm, Person):
             yield "FAILED mess.frm is not a Person"
 
         if not isinstance(mess.frm, RoomOccupant):
             yield "FAILED mess.frm is not a RoomOccupant"
 
-        if not isinstance(mess.frm.room, Room):
+        if not isinstance(getattr(mess.frm, "room", None), Room):
             yield "FAILED mess.frm.room is not a Room"
 
         if not isinstance(mess.to, Room):
@@ -61,28 +58,17 @@ class BackendTester(BotPlugin):
         if mess.to != self.query_room(str(mess.to)):
             yield "FAILED self.query_room(str(mess.to)) should be mess.to"
 
-        if mess.to != self.build_identifier(str(mess.to)):
+        built_to = self.build_identifier(str(mess.to))
+        if mess.to != built_to:
             yield "FAILED self.build_identifier(str(mess.to)) should be mess.to"
 
-        if not isinstance(self.build_identifier(str(mess.to)), Room):
+        if not isinstance(built_to, Room):
             yield "FAILED self.build_identifier(str(mess.to)) should be a Room"
 
         if mess.frm != self.build_identifier(str(mess.frm)):
             yield "FAILED self.build_identifier(str(mess.frm)) should be mess.frm"
 
-        try:
-            self['mess.frm'] = mess.frm
-            if mess.frm != self['mess.frm']:
-                yield "FAILED mess.frm is different from its pickled version"
-        except Exception as e:
-            yield "FAILED storing mess.frm resulted in an exception %s" % e
-
-        try:
-            self['mess.to'] = mess.to
-            if mess.to != self['mess.to']:
-                yield "FAILED mess.to is different from its pickled version"
-        except Exception as e:
-            yield "FAILED storing mess.to resulted in an exception %s" % e
+        yield from self._check_pickling("mess.frm", mess.frm)
+        yield from self._check_pickling("mess.to", mess.to)
 
         yield "End of test"
-
