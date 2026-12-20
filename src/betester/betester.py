@@ -17,6 +17,43 @@ class BackendTester(BotPlugin):
         except Exception as exc:
             yield f"FAILED storing {key} resulted in an exception {exc}"
 
+    def _check_build_identifier(self, label: str, identifier: Any, expect_room: bool = False) -> Iterator[str]:
+        """Verify that build_identifier(str(identifier)) succeeds and equals identifier."""
+        try:
+            built = self.build_identifier(str(identifier))
+        except Exception as exc:
+            yield f"FAILED self.build_identifier(str({label})) resulted in an exception {exc}"
+            return
+
+        try:
+            equal = identifier == built
+        except Exception as exc:
+            yield f"FAILED comparing {label} with self.build_identifier(str({label})) resulted in an exception {exc}"
+            equal = False
+
+        if not equal:
+            yield f"FAILED self.build_identifier(str({label})) should be {label}"
+
+        if expect_room and not isinstance(built, Room):
+            yield f"FAILED self.build_identifier(str({label})) should be a Room"
+
+    def _check_query_room(self, label: str, identifier: Any) -> Iterator[str]:
+        """Verify that query_room(str(identifier)) succeeds and equals identifier."""
+        try:
+            room = self.query_room(str(identifier))
+        except Exception as exc:
+            yield f"FAILED self.query_room(str({label})) resulted in an exception {exc}"
+            return
+
+        try:
+            equal = identifier == room
+        except Exception as exc:
+            yield f"FAILED comparing {label} with self.query_room(str({label})) resulted in an exception {exc}"
+            equal = False
+
+        if not equal:
+            yield f"FAILED self.query_room(str({label})) should be {label}"
+
     @botcmd
     def private(self, mess: Message, args: str) -> Iterator[str]:
         """Send this command from a private channel."""
@@ -26,14 +63,17 @@ class BackendTester(BotPlugin):
         if not isinstance(mess.to, Person):
             yield "FAILED mess.to is not a Person"
 
-        if mess.to != self.bot_identifier:
+        try:
+            is_bot = mess.to == self.bot_identifier
+        except Exception as exc:
+            yield f"FAILED comparing mess.to with self.bot_identifier resulted in an exception {exc}"
+            is_bot = False
+
+        if not is_bot:
             yield "FAILED mess.to should implement equal correctly and resolve to the bot"
 
-        if mess.to != self.build_identifier(str(mess.to)):
-            yield "FAILED self.build_identifier(str(mess.to)) should be mess.to"
-
-        if mess.frm != self.build_identifier(str(mess.frm)):
-            yield "FAILED self.build_identifier(str(mess.frm)) should be mess.frm"
+        yield from self._check_build_identifier("mess.to", mess.to)
+        yield from self._check_build_identifier("mess.frm", mess.frm)
 
         yield from self._check_pickling("mess.frm", mess.frm)
         yield from self._check_pickling("mess.to", mess.to)
@@ -55,18 +95,9 @@ class BackendTester(BotPlugin):
         if not isinstance(mess.to, Room):
             yield "FAILED mess.to is not a Room"
 
-        if mess.to != self.query_room(str(mess.to)):
-            yield "FAILED self.query_room(str(mess.to)) should be mess.to"
-
-        built_to = self.build_identifier(str(mess.to))
-        if mess.to != built_to:
-            yield "FAILED self.build_identifier(str(mess.to)) should be mess.to"
-
-        if not isinstance(built_to, Room):
-            yield "FAILED self.build_identifier(str(mess.to)) should be a Room"
-
-        if mess.frm != self.build_identifier(str(mess.frm)):
-            yield "FAILED self.build_identifier(str(mess.frm)) should be mess.frm"
+        yield from self._check_query_room("mess.to", mess.to)
+        yield from self._check_build_identifier("mess.to", mess.to, expect_room=True)
+        yield from self._check_build_identifier("mess.frm", mess.frm)
 
         yield from self._check_pickling("mess.frm", mess.frm)
         yield from self._check_pickling("mess.to", mess.to)

@@ -260,3 +260,50 @@ class TestBackendTesterCommands:
         assert "FAILED mess.frm is not a RoomOccupant" in results
         assert "FAILED mess.frm.room is not a Room" in results
         assert results[-1] == "End of test"
+
+    def test_private_reports_build_identifier_exception_and_continues(self, testbot):
+        plugin = self._plugin(testbot)
+        frm = FakePerson("alice")
+        to = FakePerson("bot")
+        mess = Message(body="!private", frm=frm, to=to)
+
+        with (
+            patch.object(plugin._bot, "bot_identifier", to),
+            patch.object(plugin, "build_identifier", side_effect=ValueError("invalid identifier")),
+        ):
+            results = list(plugin.private(mess, ""))
+
+        assert any(r.startswith("FAILED self.build_identifier(str(mess.to)) resulted in an exception") for r in results)
+        assert any(
+            r.startswith("FAILED self.build_identifier(str(mess.frm)) resulted in an exception") for r in results
+        )
+        assert results[-1] == "End of test"
+
+    def test_public_reports_query_room_and_eq_exceptions_and_continues(self, testbot):
+        plugin = self._plugin(testbot)
+
+        class BrokenEqRoom(FakeRoom):
+            def __eq__(self, other: object) -> bool:
+                if not isinstance(other, BrokenEqRoom):
+                    raise AttributeError("other has no _name")
+                return super().__eq__(other)
+
+        room = BrokenEqRoom("#general")
+        occupant = FakeOccupant("alice", room)
+        mess = Message(body="!public", frm=occupant, to=room)
+
+        with (
+            patch.object(plugin, "query_room", side_effect=RuntimeError("room lookup failed")),
+            patch.object(plugin, "build_identifier", return_value=FakePerson("alice")),
+        ):
+            results = list(plugin.public(mess, ""))
+
+        assert any(r.startswith("FAILED self.query_room(str(mess.to)) resulted in an exception") for r in results)
+        assert any(
+            r.startswith("FAILED comparing mess.to with self.build_identifier(str(mess.to)) resulted in an exception")
+            for r in results
+        )
+        assert "FAILED self.build_identifier(str(mess.to)) should be mess.to" in results
+        assert "FAILED self.build_identifier(str(mess.to)) should be a Room" in results
+        assert "FAILED self.build_identifier(str(mess.frm)) should be mess.frm" in results
+        assert results[-1] == "End of test"
