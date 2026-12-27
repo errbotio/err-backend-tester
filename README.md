@@ -39,7 +39,22 @@ Send `!private` in a direct message to the bot, and `!public` in a chatroom:
 !public
 ```
 
-The bot will run the identifier checks and respond with any failure diagnostics, followed by `End of test`.
+The bot will run the identifier checks and respond with any `FAILED ...` diagnostics (catching
+exceptions from `build_identifier()`, `query_room()`, equality comparisons, and storage pickling
+so all checks run to completion), followed by `End of test`. A compliant backend outputs only
+`End of test`.
+
+### Checks Performed
+
+- **`!private`** (direct message):
+  - `mess.frm` and `mess.to` are `Person` instances, and `mess.to == bot_identifier`.
+  - `build_identifier(str(id)) == id` for both `mess.to` and `mess.frm`.
+  - Storing and reloading `mess.frm` and `mess.to` in Errbot plugin storage preserves equality.
+- **`!public`** (chatroom / MUC):
+  - `mess.frm` is a `Person` and `RoomOccupant`, `mess.frm.room` is a `Room`, and `mess.to` is a `Room`.
+  - `query_room(str(mess.to)) == mess.to`.
+  - `build_identifier(str(mess.to))` returns a `Room` equal to `mess.to`, and `build_identifier(str(mess.frm)) == mess.frm`.
+  - Storing and reloading `mess.frm` and `mess.to` in Errbot plugin storage preserves equality.
 
 
 Testing & Development
