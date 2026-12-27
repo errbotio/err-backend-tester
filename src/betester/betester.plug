@@ -1,0 +1,12 @@
+[Core]
+Name = BackendTester
+Module = betester
+
+[Documentation]
+Description = Series of commands to test if a backend is consistent.
+
+[Python]
+Version = 3
+
+[Errbot]
+min = 6.1.0
